@@ -1,0 +1,82 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Three.js for offline APK bundle
+        working-directory: preview
+        run: npm ci --no-audit --no-fund
+
+      - name: Bundle 3D Studio assets into Android APK
+        run: |
+          WWW="android/app/src/main/assets/www"
+          rm -rf "$WWW"
+          mkdir -p "$WWW/models"
+          mkdir -p "$WWW/node_modules/three/build"
+          mkdir -p "$WWW/node_modules/three/examples/jsm/loaders"
+          mkdir -p "$WWW/node_modules/three/examples/jsm/utils"
+          cp preview/index.html preview/styles.css preview/app.js preview/manifest.webmanifest "$WWW/"
+          cp preview/models/* "$WWW/models/"
+          cp preview/node_modules/three/build/three.module.js "$WWW/node_modules/three/build/"
+          cp preview/node_modules/three/build/three.core.js "$WWW/node_modules/three/build/"
+          cp preview/node_modules/three/examples/jsm/loaders/GLTFLoader.js "$WWW/node_modules/three/examples/jsm/loaders/"
+          cp preview/node_modules/three/examples/jsm/loaders/OBJLoader.js "$WWW/node_modules/three/examples/jsm/loaders/"
+          cp preview/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js "$WWW/node_modules/three/examples/jsm/utils/"
+          ls -lh "$WWW/models"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Assemble Android Debug APK
+        working-directory: android
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Copy & Rename APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/FormaRef-debug.apk
+          ls -lh dist/FormaRef-debug.apk
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FormaRef-Android-APK
+          path: dist/FormaRef-debug.apk
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0-beta"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/FormaRef-debug.apk --clobber
+          else
+            gh release create "$TAG" dist/FormaRef-debug.apk \
+              --title "FormaRef Android Beta APK" \
+              --notes "Installable Android tablet APK for FormaRef — includes 4 curated sculpted heads + 11 real-time head sculpt sliders, 3 rigged bodies with world-space posing, draggable 3D key light + presets, 1/2/3-Pt/Ortho perspective guides, custom .glb/.vrm/.obj import, and native Android Picture-in-Picture + Freeform Pop-up Window."
+          fi

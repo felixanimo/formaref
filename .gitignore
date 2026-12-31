@@ -6,6 +6,7 @@ npm-debug.log*
 android/.gradle/
 android/build/
 android/app/build/
+android/app/src/main/assets/www/
 android/local.properties
 android/.idea/
 android/*.iml

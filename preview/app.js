@@ -1310,8 +1310,45 @@ fileInput.onchange = (e) => {
   fileInput.value = "";
 };
 
-document.getElementById("btn-pip").onclick = () => toggleFloatingPip(true);
+document.getElementById("btn-pip").onclick = () => {
+  if (window.AndroidHost && typeof window.AndroidHost.enterPip === "function") {
+    window.AndroidHost.enterPip();
+  } else {
+    toggleFloatingPip(true);
+  }
+};
 document.getElementById("btn-native-pip").onclick = () => enterSystemPip();
+if (window.AndroidHost) {
+  // Running inside native FormaRef Android APK: use true Android PiP button directly
+  document.getElementById("btn-pip").textContent = "PiP";
+  document.getElementById("btn-native-pip").classList.add("hidden");
+}
+
+// Native Android PiP & RemoteAction bridge (called by MainActivity.kt)
+window.FormaNativeBridge = {
+  setAndroidPipMode(enabled) {
+    state.pipFloating = !!enabled;
+    document.getElementById("top-bar").classList.toggle("hidden", !!enabled);
+    document.getElementById("perspective-bar").classList.toggle("hidden", !!enabled);
+    document.getElementById("inspector").classList.toggle("hidden", !!enabled);
+    document.getElementById("btn-exit-zen").classList.add("hidden");
+    requestRender();
+  },
+  rotateYaw(deltaDeg) {
+    if (state.perspectiveMode !== "ONE_POINT") state.yaw += deltaDeg;
+    syncAllSliders();
+    requestRender();
+  },
+  cycleShading() {
+    state.shadingIndex = (state.shadingIndex + 1) % SHADING_MODES.length;
+    applyShadingMode();
+  },
+  flipLight() {
+    state.lightAzimuth = -state.lightAzimuth;
+    syncAllSliders();
+    requestRender();
+  },
+};
 document.getElementById("pip-expand").onclick = () => toggleFloatingPip(false);
 document.getElementById("pip-rot-left").onclick = () => { state.yaw -= 30; syncAllSliders(); requestRender(); };
 document.getElementById("pip-rot-right").onclick = () => { state.yaw += 30; syncAllSliders(); requestRender(); };
@@ -1368,6 +1405,9 @@ let dragging = false;
 let draggingLightOrb = false;
 let panMode = false;
 let lastX = 0, lastY = 0;
+const activePointers = new Map();
+let lastPinchDist = 0;
+let lastPinchMidX = 0, lastPinchMidY = 0;
 
 function hitTestLightOrb(clientX, clientY) {
   if (!state.showLightGizmo || state.pipFloating) return false;
@@ -1383,15 +1423,50 @@ function hitTestLightOrb(clientX, clientY) {
 viewportFrame.addEventListener("contextmenu", (e) => e.preventDefault());
 viewportFrame.addEventListener("pointerdown", (e) => {
   if (e.target.closest("button, input, aside, header, #perspective-bar, #pip-controls")) return;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  viewportFrame.setPointerCapture(e.pointerId);
+
+  if (activePointers.size === 2) {
+    const [p1, p2] = [...activePointers.values()];
+    lastPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    lastPinchMidX = (p1.x + p2.x) * 0.5;
+    lastPinchMidY = (p1.y + p2.y) * 0.5;
+    dragging = false;
+    draggingLightOrb = false;
+    return;
+  }
+
   dragging = true;
   draggingLightOrb = hitTestLightOrb(e.clientX, e.clientY);
   panMode = !draggingLightOrb && (e.button === 2 || e.shiftKey);
   lastX = e.clientX;
   lastY = e.clientY;
-  viewportFrame.setPointerCapture(e.pointerId);
 });
 
 viewportFrame.addEventListener("pointermove", (e) => {
+  if (activePointers.has(e.pointerId)) {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
+  // Smooth 2-finger pinch zoom & pan on Android tablets
+  if (activePointers.size === 2) {
+    const [p1, p2] = [...activePointers.values()];
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const midX = (p1.x + p2.x) * 0.5;
+    const midY = (p1.y + p2.y) * 0.5;
+    if (lastPinchDist > 5 && dist > 5) {
+      state.distance = Math.max(0.45, Math.min(9.0, state.distance * (lastPinchDist / dist)));
+    }
+    const f = state.distance * 0.0018;
+    state.panX -= (midX - lastPinchMidX) * f;
+    state.panY += (midY - lastPinchMidY) * f;
+    lastPinchDist = dist;
+    lastPinchMidX = midX;
+    lastPinchMidY = midY;
+    requestRender();
+    return;
+  }
+
   if (!dragging) {
     if (!e.target.closest("button, input, aside, header")) {
       viewportFrame.style.cursor = hitTestLightOrb(e.clientX, e.clientY) ? "grab" : "";
@@ -1429,10 +1504,16 @@ viewportFrame.addEventListener("pointermove", (e) => {
   requestRender();
 });
 
-viewportFrame.addEventListener("pointerup", () => {
-  dragging = false;
-  draggingLightOrb = false;
-});
+function releasePointer(e) {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size < 2) lastPinchDist = 0;
+  if (activePointers.size === 0) {
+    dragging = false;
+    draggingLightOrb = false;
+  }
+}
+viewportFrame.addEventListener("pointerup", releasePointer);
+viewportFrame.addEventListener("pointercancel", releasePointer);
 
 viewportFrame.addEventListener("wheel", (e) => {
   if (e.target.closest("aside")) return;

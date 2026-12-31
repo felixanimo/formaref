@@ -1,0 +1,9 @@
+{
+  "name": "FormaRef 3D Studio",
+  "short_name": "FormaRef",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#111214",
+  "theme_color": "#111214",
+  "description": "Lightweight adjustable 3D head and body drawing reference with perspective guides and PiP overlay."
+}

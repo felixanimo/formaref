@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111214" />
+  <title>FormaRef — 3D Drawing Reference Studio</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js",
+        "three/addons/": "./node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app" class="studio-shell">
+    <!-- Simulated drawing canvas backdrop for testing floating PiP overlay -->
+    <div id="drawing-backdrop" class="drawing-backdrop hidden">
+      <div class="backdrop-header">
+        <span class="backdrop-title">Simulated Drawing App Canvas</span>
+        <span class="backdrop-hint">Drag the floating 3D PiP window anywhere · click Expand to return</span>
+      </div>
+      <div class="backdrop-paper">
+        <svg viewBox="0 0 800 500" class="sketch-hint" aria-hidden="true">
+          <g stroke="rgba(45,42,38,0.08)" stroke-width="1" fill="none">
+            <line x1="0" y1="250" x2="800" y2="250" stroke-dasharray="6 6" />
+            <line x1="400" y1="0" x2="400" y2="500" stroke-dasharray="6 6" />
+            <circle cx="400" cy="250" r="140" />
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Main 3D Viewport Container -->
+    <div id="viewport-frame" class="viewport-frame">
+      <canvas id="gl-canvas"></canvas>
+      <canvas id="guide-canvas"></canvas>
+
+      <div id="loading-badge" class="loading-badge hidden">Loading 3D sculpt…</div>
+
+      <div id="drop-overlay" class="drop-overlay hidden">
+        <div class="drop-card">Drop any <strong>.glb / .vrm / .obj</strong> model to load</div>
+      </div>
+
+      <!-- PiP Window Micro-Controls (mirroring Android PiP RemoteActions) -->
+      <div id="pip-controls" class="pip-controls hidden">
+        <button id="pip-rot-left" title="Rotate Left -30°">↺</button>
+        <button id="pip-rot-right" title="Rotate Right +30°">↻</button>
+        <button id="pip-shade" title="Cycle Shading">◐</button>
+        <button id="pip-light" title="Flip Key Light">☀</button>
+        <button id="pip-expand" class="accent" title="Exit Floating PiP">⤢</button>
+      </div>
+
+      <!-- Minimal Floating Top Bar -->
+      <header id="top-bar" class="top-bar">
+        <div class="brand-mark" title="FormaRef 3D Studio">
+          <span class="brand-dot"></span>
+          <span class="brand-name">FormaRef</span>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Category">
+          <button id="btn-mode-head" class="seg-btn active">Heads</button>
+          <button id="btn-mode-body" class="seg-btn">Bodies</button>
+        </div>
+
+        <button id="btn-shade" class="pill-btn">Clay</button>
+        <button id="btn-drag-mode" class="pill-btn" title="Or grab the glowing sun orb directly">Drag: Orbit</button>
+        <button id="btn-import" class="pill-btn" title="Load local .glb, .vrm, or .obj">+ Import</button>
+        <button id="btn-pip" class="pill-btn accent" title="Float over canvas">PiP Overlay</button>
+        <button id="btn-native-pip" class="pill-btn" title="System Picture-in-Picture">System PiP</button>
+        <button id="btn-zen" class="icon-btn" title="Hide UI (Zen Mode)">◉</button>
+        <button id="btn-toggle-drawer" class="icon-btn" title="Toggle Inspector">☰</button>
+      </header>
+
+      <input id="file-input" type="file" accept=".glb,.gltf,.vrm,.obj" class="hidden" />
+
+      <button id="btn-exit-zen" class="exit-zen hidden" title="Show HUD">Show HUD</button>
+
+      <!-- Perspective Mode Strip (Bottom-Left) -->
+      <div id="perspective-bar" class="perspective-bar" role="group" aria-label="Perspective Mode">
+        <button data-persp="ONE_POINT" class="seg-btn">1-Pt</button>
+        <button data-persp="TWO_POINT" class="seg-btn">2-Pt</button>
+        <button data-persp="THREE_POINT" class="seg-btn active">3-Pt</button>
+        <button data-persp="ORTHO" class="seg-btn">Ortho</button>
+        <span class="hud-readout" id="hud-angle">Yaw 24° · Pitch -4° · 40° FOV</span>
+      </div>
+
+      <!-- Collapsible Right Inspector Drawer -->
+      <aside id="inspector" class="inspector">
+        <div class="tab-bar tab-bar-4">
+          <button class="tab-btn active" data-tab="model">Models</button>
+          <button class="tab-btn" data-tab="pose">Pose</button>
+          <button class="tab-btn" data-tab="light">Light</button>
+          <button class="tab-btn" data-tab="camera">Camera</button>
+        </div>
+
+        <div id="tab-model" class="tab-panel active">
+          <div class="section-title">Curated Studio Models</div>
+          <div id="model-library-chips" class="chip-grid"></div>
+
+          <div id="head-sculpt-section">
+            <div class="section-row">
+              <div class="section-title">Head Sculpt & Features</div>
+              <button id="btn-reset-sculpt" class="tiny-link" title="Reset head sculpt sliders">Reset</button>
+            </div>
+            <div id="head-sculpt-presets" class="chip-grid" style="margin-bottom: 10px;"></div>
+            <div id="head-sculpt-sliders" class="slider-stack"></div>
+          </div>
+
+          <div class="section-title">Overall Proportions & Age</div>
+          <div id="proportion-sliders" class="slider-stack"></div>
+
+          <div id="morph-section" class="hidden">
+            <div class="section-title">Model Blendshapes</div>
+            <div id="blendshape-sliders" class="slider-stack"></div>
+          </div>
+
+          <div class="model-meta" id="model-meta"></div>
+        </div>
+
+        <div id="tab-pose" class="tab-panel">
+          <div class="section-title">Pose Presets</div>
+          <div id="pose-chips" class="chip-grid"></div>
+
+          <div class="section-title" id="pose-rig-status">Joint Angles</div>
+          <div id="pose-sliders" class="slider-stack"></div>
+        </div>
+
+        <div id="tab-light" class="tab-panel">
+          <div class="section-title">Portrait & Studio Presets</div>
+          <div id="light-chips" class="chip-grid"></div>
+
+          <div class="section-title">Key & Fill Controls</div>
+          <div id="light-sliders" class="slider-stack"></div>
+
+          <div class="section-title">Light Display</div>
+          <div id="light-toggles" class="toggle-stack"></div>
+        </div>
+
+        <div id="tab-camera" class="tab-panel">
+          <div class="section-title">Camera Angles</div>
+          <div id="camera-chips" class="chip-grid"></div>
+
+          <div class="section-title">Angle & Lens</div>
+          <div id="camera-sliders" class="slider-stack"></div>
+
+          <div class="section-title">Guides & Display</div>
+          <div id="display-toggles" class="toggle-stack"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <video id="pip-video" muted playsinline class="hidden"></video>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

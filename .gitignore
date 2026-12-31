@@ -1,0 +1,19 @@
+# Node / Web preview
+preview/node_modules/
+npm-debug.log*
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/*.iml
+android/captures/
+android/.cxx/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp

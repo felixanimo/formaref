@@ -35,7 +35,7 @@ jobs:
           cp preview/index.html preview/styles.css preview/app.js preview/manifest.webmanifest "$WWW/"
           cp preview/models/* "$WWW/models/"
           cp preview/node_modules/three/build/three.module.js "$WWW/node_modules/three/build/"
-          cp preview/node_modules/three/build/three.core.js "$WWW/node_modules/three/build/"
+          [ -f preview/node_modules/three/build/three.core.js ] && cp preview/node_modules/three/build/three.core.js "$WWW/node_modules/three/build/" || true
           cp preview/node_modules/three/examples/jsm/loaders/GLTFLoader.js "$WWW/node_modules/three/examples/jsm/loaders/"
           cp preview/node_modules/three/examples/jsm/loaders/OBJLoader.js "$WWW/node_modules/three/examples/jsm/loaders/"
           cp preview/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js "$WWW/node_modules/three/examples/jsm/utils/"
